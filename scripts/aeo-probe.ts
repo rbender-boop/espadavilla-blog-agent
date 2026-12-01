@@ -33,6 +33,14 @@ const BASE = 'https://api.dataforseo.com';
 
 const TARGET_BRANDS = ['villa espada', 'espada villa', 'espadavilla'];
 const TARGET_DOMAINS = ['espadavilla.com'];
+// 2026-11-30 (HANDOVER-254 P9.2): network sites we own. `cited` stays espadavilla.com-only for trend
+// comparability; `network_cited` is true when any of these (or the @espadavillacapcana YouTube channel) is cited.
+const NETWORK_DOMAINS = [
+  'golfvilla.com', 'caribbeangolfcourse.com', 'golfcapcana.com', 'golflasiguanas.com', 'lasiguanasgolfvilla.com',
+  'lasiguanasgolfvillas.com', 'lasiguanasvilla.com', 'lasiguanasvillas.com', 'puntaespadavilla.com',
+  'teethofthedogvilla.com', 'villasincapcana.com',
+];
+const NETWORK_YOUTUBE_RE = /youtube\.com\/@espadavillacapcana/i; // channel URLs only; plain video URLs carry no handle
 
 const COMPETITORS: Record<string, { aliases: string[]; domains: string[] }> = {
   'Casa de Campo':      { aliases: ['casa de campo'],      domains: ['casadecampo.com.do', 'casadecampo.com'] },
@@ -127,12 +135,12 @@ const COVERAGE: PromptDef[] = [
 // Change a pin only on purpose, and note the change in the monthly review as a model break.
 // maxTokens per engine: Claude and Perplexity spend output tokens on web-search tool use /
 // reasoning; at 1024 they returned only a preamble ("I'll search for...") or empty text.
-type EngineCfg = { live: string; models: string; model: string | null; geo: boolean; maxTokens: number };
+type EngineCfg = { live: string; models: string; model: string | null; geo: boolean; maxTokens: number; retryMaxTokens?: number };
 const ENGINES: Record<string, EngineCfg> = {
   chatgpt:    { live: '/v3/ai_optimization/chat_gpt/llm_responses/live',   models: '/v3/ai_optimization/chat_gpt/llm_responses/models',   model: 'gpt-5',               geo: true,  maxTokens: 1024 }, // 2026-10-25: gpt-4o retired by DataForSEO -> gpt-5 (MODEL BREAK vs Oct 11 scan)
   claude:     { live: '/v3/ai_optimization/claude/llm_responses/live',     models: '/v3/ai_optimization/claude/llm_responses/models',     model: 'claude-sonnet-5-5',   geo: false, maxTokens: 4096 },
   gemini:     { live: '/v3/ai_optimization/gemini/llm_responses/live',     models: '/v3/ai_optimization/gemini/llm_responses/models',     model: 'gemini-3.8-flash',    geo: false, maxTokens: 1024 },
-  perplexity: { live: '/v3/ai_optimization/perplexity/llm_responses/live', models: '/v3/ai_optimization/perplexity/llm_responses/models', model: 'sonar-reasoning-pro', geo: true,  maxTokens: 1024 }, // Sep scan had 19 empty answers; Oct had 0 — kept at 1024 for comparability, truncation retry covers it
+  perplexity: { live: '/v3/ai_optimization/perplexity/llm_responses/live', models: '/v3/ai_optimization/perplexity/llm_responses/models', model: 'sonar-reasoning-pro', geo: true,  maxTokens: 1024, retryMaxTokens: 4096 }, // Sep scan had 19 empty answers; Oct had 0 — kept at 1024 for comparability, truncation retry covers it
 };
 
 let WEB_SEARCH = true;
@@ -158,6 +166,7 @@ function authHeader(): Record<string, string> {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const RATE_LIMIT_BACKOFF_MS = [30_000, 60_000, 120_000, 240_000];
 
 async function request(method: 'GET' | 'POST', path: string, payload?: unknown): Promise<any> {
   const url = BASE + path;
@@ -290,6 +299,7 @@ function extractAnswerAndCitations(resultItem: any): { answer: string; citations
 
 type Signals = {
   target_cited: boolean;
+  network_cited: boolean;
   target_mentioned: boolean;
   competitors_cited: string[];
   competitors_mentioned: string[];
@@ -309,6 +319,7 @@ function analyze(answerText: string, citations: Citation[]): Signals {
   }
   return {
     target_cited: domainHit(TARGET_DOMAINS),
+    network_cited: domainHit(NETWORK_DOMAINS) || citations.some((c) => NETWORK_YOUTUBE_RE.test(c.url)),
     target_mentioned: TARGET_BRANDS.some((b) => text.includes(b)),
     competitors_cited: compCited,
     competitors_mentioned: compMentioned,
@@ -328,7 +339,8 @@ async function runOne(engine: string, prompt: string): Promise<RunResult> {
   let cost = 0;
   // Attempt 1 at the engine's maxTokens; if truncated, one retry at 2x. Still truncated -> throw,
   // so the row is stored with error='TRUNCATED…' and excluded from KPIs (never a false "miss").
-  for (const tokens of [cfg.maxTokens, cfg.maxTokens * 2]) {
+  const retryTokens = cfg.retryMaxTokens ?? cfg.maxTokens * 2; // 2026-11-30: Perplexity truncated 2 coverage answers at 2048
+  for (const tokens of [cfg.maxTokens, retryTokens]) {
     const task: Record<string, unknown> = {
       user_prompt: prompt.slice(0, 500),
       model_name: model,
@@ -338,9 +350,22 @@ async function runOne(engine: string, prompt: string): Promise<RunResult> {
     };
     if (WEB_SEARCH && cfg.geo && SEARCH_COUNTRY_ISO) task.web_search_country_iso_code = SEARCH_COUNTRY_ISO;
 
-    const data = await request('POST', cfg.live, [task]);
+    // 2026-11-30 (P9.3): Gemini returned rate_limit_exceeded on every call for 40+ min. Back off and retry
+    // (30s, 60s, 120s, 240s) before giving up on the prompt.
+    let data: any; let t: any;
+    for (let rl = 0; ; rl++) {
+      data = await request('POST', cfg.live, [task]);
+      t = (data?.tasks ?? [])[0];
+      const msg = `${data?.status_message ?? ''} ${t?.status_message ?? ''}`;
+      if (/rate.?limit/i.test(msg) && rl < RATE_LIMIT_BACKOFF_MS.length) {
+        const wait = RATE_LIMIT_BACKOFF_MS[rl] ?? 240_000;
+        console.log(`   ⏳ rate limited (${msg.trim().slice(0, 60)}), waiting ${wait / 1000}s`);
+        await sleep(wait);
+        continue;
+      }
+      break;
+    }
     if (data?.status_code !== 20000) throw new Error(`API error ${data?.status_code}: ${data?.status_message}`);
-    const t = (data.tasks ?? [])[0];
     if (!t || t.status_code !== 20000) throw new Error(`task error: ${t?.status_message ?? 'no task returned'}`);
     cost += Number(t.cost ?? 0);
     const result = (t.result ?? [])[0];
@@ -350,7 +375,7 @@ async function runOne(engine: string, prompt: string): Promise<RunResult> {
     }
     console.log(`   ↻ truncated at max_output_tokens=${tokens} (${answer.trim().length} chars)`);
   }
-  throw new Error(`TRUNCATED: answer incomplete after retry at ${cfg.maxTokens * 2} tokens (cost $${cost.toFixed(4)})`);
+  throw new Error(`TRUNCATED: answer incomplete after retry at ${retryTokens} tokens (cost $${cost.toFixed(4)})`);
 }
 
 // ----------------------------- Supabase persistence --------------------------
@@ -365,7 +390,7 @@ function getSupabase(): SupabaseClient | null {
 type SnapshotRow = {
   scan_id: string; engine: string; model: string | null; prompt: string;
   prompt_type: PromptType; branded: boolean; topic_cluster: string;
-  fit_classification: Fit; sample_num: number; mentioned: boolean; cited: boolean;
+  fit_classification: Fit; sample_num: number; mentioned: boolean; cited: boolean; network_cited: boolean | null;
   citations: Citation[]; cited_domains: string[]; competitors_mentioned: string[];
   competitors_cited: string[]; response_text: string; cost: number; error: string | null;
 };
@@ -408,6 +433,8 @@ async function main(): Promise<void> {
   let totalCost = 0;
   const errors: string[] = [];
   const fh = fs.createWriteStream(rawPath, { encoding: 'utf-8' });
+  let persisted = 0;
+  const unsaved: SnapshotRow[] = [];
 
   for (const engine of engines) {
     for (const { def, sample } of plan) {
@@ -420,7 +447,7 @@ async function main(): Promise<void> {
           scan_id: scanId, engine, model: rec.model, prompt: def.text,
           prompt_type: def.type, branded: def.branded, topic_cluster: def.cluster,
           fit_classification: def.fit, sample_num: sample,
-          mentioned: rec.signals.target_mentioned, cited: rec.signals.target_cited,
+          mentioned: rec.signals.target_mentioned, cited: rec.signals.target_cited, network_cited: rec.signals.network_cited,
           citations: rec.citations, cited_domains: rec.signals.cited_domains,
           competitors_mentioned: rec.signals.competitors_mentioned,
           competitors_cited: rec.signals.competitors_cited,
@@ -436,31 +463,34 @@ async function main(): Promise<void> {
           scan_id: scanId, engine, model: modelCache[engine] ?? ENGINES[engine]?.model ?? null, prompt: def.text,
           prompt_type: def.type, branded: def.branded, topic_cluster: def.cluster,
           fit_classification: def.fit, sample_num: sample,
-          mentioned: false, cited: false, citations: [], cited_domains: [],
+          mentioned: false, cited: false, network_cited: null, citations: [], cited_domains: [],
           competitors_mentioned: [], competitors_cited: [],
           response_text: '', cost: 0, error: msg.slice(0, 500),
         };
       }
       rows.push(row);
       fh.write(JSON.stringify(row) + '\n');
+      // 2026-11-30 (P9.1): insert each row as it is produced, so a run that dies keeps what it has.
+      if (supabase) {
+        let ok = false;
+        for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+          const { error } = await supabase.from('aeo_snapshots').insert(row);
+          if (!error) ok = true;
+          else { console.error(`⚠️  insert failed (attempt ${attempt}): ${error.message}`); if (attempt < 3) await sleep(3000 * attempt); }
+        }
+        if (ok) persisted++; else unsaved.push(row);
+      }
       await sleep(500);
     }
   }
   fh.end();
 
-  // Persist to Supabase in batches of 50.
+  // Rows were inserted one by one during the run; retry any that failed once more here.
   if (supabase) {
-    // 2026-10-25: batch 3 of scan 20261025_152201 hit "fetch failed" and was silently dropped while the
-    // log still said "Persisted 192". Now: retry each batch 3x, count real inserts, exit non-zero on loss.
-    let persisted = 0;
-    for (let i = 0; i < rows.length; i += 50) {
-      const batch = rows.slice(i, i + 50);
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        const { error } = await supabase.from('aeo_snapshots').insert(batch);
-        if (!error) { persisted += batch.length; break; }
-        console.error(`⚠️  Supabase insert failed (batch ${i / 50 + 1}, attempt ${attempt}): ${error.message}`);
-        if (attempt < 3) await new Promise((r) => setTimeout(r, 3000 * attempt));
-      }
+    for (let k = 0; k < unsaved.length; k += 50) {
+      const batch = unsaved.slice(k, k + 50);
+      const { error } = await supabase.from('aeo_snapshots').insert(batch);
+      if (!error) persisted += batch.length; else console.error(`⚠️  final retry insert failed: ${error.message}`);
     }
     console.log(`\nPersisted ${persisted}/${rows.length} rows to aeo_snapshots (scan_id=${scanId}).`);
     if (persisted < rows.length) {
