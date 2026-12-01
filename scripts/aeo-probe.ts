@@ -41,6 +41,10 @@ const COMPETITORS: Record<string, { aliases: string[]; domains: string[] }> = {
   'St. Regis Cap Cana': { aliases: ['st. regis', 'st regis'], domains: ['marriott.com'] },
   'Exceptional Villas': { aliases: ['exceptional villas'], domains: ['exceptionalvillas.com'] },
   'Marriott H&V':       { aliases: ['luxury retreats', 'homes & villas'], domains: ['homes-and-villas.marriott.com'] },
+  // 2026-11-30: villas winning group-of-16 / very-large-group answers in scan 20261117_230735
+  'Casa del Mar Cap Cana':  { aliases: ['casa del mar'],         domains: [] },
+  'Villa Yarari Royale':    { aliases: ['yarari royale'],        domains: [] },
+  'Casa De Playa Cap Cana': { aliases: ['casa de playa'],        domains: ['thecasadeplaya.com'] },
 };
 
 type Fit = 'should_win' | 'could_win' | 'should_not_win';
@@ -78,6 +82,44 @@ const STRATEGIC: PromptDef[] = [
   { text: 'Best private villa for four families traveling together in the Caribbean', type: 'strategic', branded: false, cluster: 'families',             fit: 'could_win' },
   { text: 'Punta Cana vs Cap Cana — where should you stay for a luxury vacation?',  type: 'strategic', branded: false, cluster: 'destination_expertise',  fit: 'could_win' },
   { text: 'Is Villa Espada in Cap Cana worth it — what do guests say?',             type: 'strategic', branded: true,  cluster: 'branded_reputation',     fit: 'should_win' },
+];
+
+// Layer 3 — COVERAGE (added 2026-11-30, Rob). One question per topic the site already has a page for,
+// so we can see whether those pages earn citations. Kept in espadavilla's booking lane (no generic
+// "best Caribbean golf" — that is golfvilla's). 1 sample each by default; --coverage-samples=0 skips.
+// Target page noted per line. Add questions here; don't reword them once they have history.
+const COVERAGE: PromptDef[] = [
+  // Cap Cana logistics — citation targets for the blog
+  { text: 'How do you get around Cap Cana without a car?',                                   type: 'dynamic', branded: false, cluster: 'cap_cana_logistics', fit: 'should_win' }, // /blog/getting-around-cap-cana
+  { text: 'How far is Cap Cana from Punta Cana airport?',                                    type: 'dynamic', branded: false, cluster: 'cap_cana_logistics', fit: 'could_win' },  // /blog/how-far-is-cap-cana-from-punta-cana
+  { text: 'Is sargassum seaweed a problem in Cap Cana?',                                     type: 'dynamic', branded: false, cluster: 'cap_cana_logistics', fit: 'could_win' },  // /blog/sargassum-cap-cana
+  { text: 'Can guests at a private villa in Cap Cana use the Eden Roc beach club?',          type: 'dynamic', branded: false, cluster: 'cap_cana_logistics', fit: 'should_win' }, // /experiences/eden-roc-beach-club
+  { text: 'What is there to do in Cap Cana besides golf?',                                   type: 'dynamic', branded: false, cluster: 'cap_cana_logistics', fit: 'could_win' },  // /blog/things-to-do-villa-espada-non-golf-family
+  // Punta Espada / Las Iguanas golf mechanics
+  { text: 'How much does it cost to play Punta Espada golf course?',                         type: 'dynamic', branded: false, cluster: 'golf_rates',         fit: 'should_win' }, // /golf-rates
+  { text: 'How can I get a discounted green fee at Punta Espada?',                           type: 'dynamic', branded: false, cluster: 'golf_rates',         fit: 'should_win' }, // /blog/group-golf-stay-cap-cana-member-rates-tee-times
+  { text: 'How do you book tee times at Punta Espada for a group of golfers?',               type: 'dynamic', branded: false, cluster: 'golf_rates',         fit: 'should_win' }, // same
+  { text: 'Is the Las Iguanas golf course in Cap Cana open?',                                type: 'dynamic', branded: false, cluster: 'golf_rates',         fit: 'could_win' },  // /blog/las-iguanas-golf-course-cap-cana
+  // Price and value
+  { text: 'How much does it cost to rent a luxury villa in Cap Cana?',                       type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /rates
+  { text: 'Is a private villa cheaper than a hotel in Cap Cana for a group?',                type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /compare/cap-cana-villa-vs-hotel
+  { text: 'What is included when you rent a fully staffed villa in Cap Cana?',               type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /blog/what-is-included-cap-cana-villa
+  // "Punta Cana" wording — how most travelers search
+  { text: 'Large villa in Punta Cana for 20 people with a private chef',                     type: 'dynamic', branded: false, cluster: 'punta_cana_groups',  fit: 'should_win' }, // /compare/cap-cana-8-bedroom
+  { text: 'Best villa in Punta Cana for a golf group',                                       type: 'dynamic', branded: false, cluster: 'punta_cana_groups',  fit: 'should_win' }, // /occasions/golf-trips
+  { text: 'Staffed luxury villa in Punta Cana for a family reunion',                         type: 'dynamic', branded: false, cluster: 'punta_cana_groups',  fit: 'should_win' }, // /occasions/reunion
+  // Occasions the site sells
+  { text: 'Best villa in Cap Cana for a destination wedding',                                type: 'dynamic', branded: false, cluster: 'occasions',          fit: 'should_win' }, // /occasions/weddings
+  { text: 'Cap Cana villa for a corporate retreat or company offsite',                       type: 'dynamic', branded: false, cluster: 'occasions',          fit: 'should_win' }, // /occasions/corporate
+  { text: 'Where can a multigenerational family stay together in Cap Cana?',                 type: 'dynamic', branded: false, cluster: 'occasions',          fit: 'should_win' }, // /occasions/family
+  // Competitor comparisons beyond Eden Roc
+  { text: 'St. Regis Cap Cana vs renting a private villa for a group',                       type: 'competitor', branded: false, cluster: 'competitor_compare', fit: 'should_win' }, // /compare/cap-cana-villa-vs-st-regis
+  { text: 'All-inclusive resort or private villa in Cap Cana for a group trip?',             type: 'competitor', branded: false, cluster: 'competitor_compare', fit: 'should_win' }, // /compare/cap-cana-all-inclusive-vs-villa
+  { text: 'Sanctuary Cap Cana vs a private villa for a family vacation',                     type: 'competitor', branded: false, cluster: 'competitor_compare', fit: 'could_win' },  // /compare/cap-cana-villa-vs-hotel
+  // Branded fact checks — catch wrong facts (inclusions, price, capacity)
+  { text: 'What is included in a stay at Villa Espada in Cap Cana?',                         type: 'dynamic', branded: true,  cluster: 'branded_facts',      fit: 'should_win' }, // /property-facts
+  { text: 'How much does Villa Espada in Cap Cana cost per night?',                          type: 'dynamic', branded: true,  cluster: 'branded_facts',      fit: 'should_win' }, // /rates
+  { text: 'How many people can stay at Villa Espada in Cap Cana?',                           type: 'dynamic', branded: true,  cluster: 'branded_facts',      fit: 'should_win' }, // /bedrooms
 ];
 
 // 2026-10-11: models PINNED (auto-discovery silently switched Claude from claude-sonnet-5 to
@@ -344,15 +386,17 @@ async function main(): Promise<void> {
     .split(',').map((e) => e.trim()).filter((e) => e in ENGINES);
   const fixedSamples = Number(arg('fixed-samples') ?? 3);
   const strategicSamples = Number(arg('strategic-samples') ?? 1);
+  const coverageSamples = Number(arg('coverage-samples') ?? 1); // --coverage-samples=0 runs the original 192-call set only
   const dry = flag('dry');
   const noDb = flag('no-db');
 
   const plan: Array<{ def: PromptDef; sample: number }> = [];
   for (const def of FIXED) for (let s = 1; s <= fixedSamples; s++) plan.push({ def, sample: s });
   for (const def of STRATEGIC) for (let s = 1; s <= strategicSamples; s++) plan.push({ def, sample: s });
+  for (const def of COVERAGE) for (let s = 1; s <= coverageSamples; s++) plan.push({ def, sample: s });
 
   const totalCalls = plan.length * engines.length;
-  console.log(`Engines: ${engines.join(', ')} | fixed ${FIXED.length}x${fixedSamples} + strategic ${STRATEGIC.length}x${strategicSamples} = ${plan.length} samples/engine = ${totalCalls} calls (~$${(totalCalls * 0.032).toFixed(2)})`);
+  console.log(`Engines: ${engines.join(', ')} | fixed ${FIXED.length}x${fixedSamples} + strategic ${STRATEGIC.length}x${strategicSamples} + coverage ${COVERAGE.length}x${coverageSamples} = ${plan.length} samples/engine = ${totalCalls} calls (~$${(totalCalls * 0.032).toFixed(2)})`);
   if (dry) { for (const p of plan) console.log(`  [${p.def.type}${p.def.branded ? '/branded' : ''}] s${p.sample} ${p.def.text}`); return; }
 
   const scanId = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '_');
