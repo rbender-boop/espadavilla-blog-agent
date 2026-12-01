@@ -20,6 +20,7 @@ import {
   POST_TOOL,
   normalizePost,
   lengthProblems,
+  countWords,
   insertPendingDraft,
   pickNextTopic,
   postFactFields,
@@ -245,7 +246,22 @@ async function enforceStep(job: JobRow, deadline: number): Promise<StepResult> {
     notes.push('humanize skipped: insufficient budget this tick');
   }
 
+  // Never hand an empty or near-empty draft to approval (2026-12-01: golfvilla refresh
+  // b61c9e69 reached the review with a 0-word body because "kept original" accepted it).
+  // Throwing makes the worker retry this step, which re-runs the length retry above.
+  assertDraftBody(post);
+
   return { kind: 'advance', next: 'guard', state: { post, notes } };
+}
+
+/** Floor below which a draft body is treated as broken, not merely short. */
+const MIN_PERSIST_WORDS = 300;
+
+function assertDraftBody(post: GeneratedPost): void {
+  const wc = countWords(post.body_markdown ?? '');
+  if (wc < MIN_PERSIST_WORDS) {
+    throw new Error(`draft body has ${wc} words (< ${MIN_PERSIST_WORDS}); refusing to save it for approval`);
+  }
 }
 
 /** Single forced-emit generation given the cached research brief — no web_search, predictable latency. */
@@ -320,6 +336,7 @@ async function persistStep(job: JobRow): Promise<StepResult> {
   // Phase 4: force the refresh to publish to the same slug as the original post.
   const forceSlug = job.state.forceSlug as string | undefined;
   const post: GeneratedPost = forceSlug ? { ...rawPost, slug: forceSlug } : rawPost;
+  assertDraftBody(post); // backstop: never persist an empty draft
 
   // Idempotent: a prior tick may have inserted then crashed before checkpointing.
   const { data: existing } = await supabase.from('blog_post_drafts').select('id').eq('id', draftId).maybeSingle();

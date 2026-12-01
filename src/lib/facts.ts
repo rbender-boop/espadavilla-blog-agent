@@ -64,7 +64,7 @@ export const CANONICAL_FACTS = {
       'private putting green on the villa property; indoor game room (board and card games only); outdoor games area with outdoor ping pong, outdoor full-size pool table, cornhole, giant chess, giant Connect Four, and lawn darts; kids\' pool games and a pool basketball hoop; two hammocks',
     ],
     airport: '~20-minute private transfer from Punta Cana International Airport (PUJ).',
-    policy: 'Check-in 3:00 PM / check-out 11:00 AM. Dogs are welcome. Payment by credit card or USD wire.',
+    policy: 'Check-in 3:00 PM / check-out 11:00 AM. No pets (dogs are NOT allowed; owner 2026-12-01). Payment by credit card or USD wire.',
     booking: 'Direct only at espadavilla.com (no third-party commission). All inquiries via the contact form at https://www.espadavilla.com/contact.',
   },
   rates: {
@@ -135,7 +135,7 @@ export function buildFactsPromptBlock(): string {
     '- Transport: never state taxi, shuttle, Uber or ride-share fares (they go stale). The private airport transfer is included; for any extra trips, the butler arranges a trusted driver, billed separately. Never list a driver or chauffeur as included staff, and never say the villa has its own van or driver for day trips.',
     '- GolfWeek: every #1 claim reads "#1 in the Caribbean and Mexico by GolfWeek for eight consecutive years" — the binding in the SAME sentence as the claim. Never an unbound "#1", never "top-10 world-ranked" or any "top-N in the world" phrasing, never Golf Digest or Golf Magazine as the #1 source. Golf Digest appears only as "#57 on Golf Digest\'s World\'s 100 Greatest 2026-27".',
     '- Member-guest rate: always described as arranged through the villa\'s butler (the body and the FAQ must each say so at least once when they mention it); Punta Espada ONLY; Las Iguanas is played at regular rates; never "reserved for Cap Cana property owners".',
-    '- Rates: only $2,500 low / $4,000 peak / $10,000 / $12,000 holiday (8-bedroom tier $3,000 / $4,500 / $12,000) plus the $100 per person, per night upcharge for guests 17–22. Never a composite or blended "nightly rate" such as $4,400 or $4,600.',
+    '- Rates: only $2,500 low / $4,000 peak / $10,000 / $12,000 holiday (8-bedroom tier $3,000 / $4,500 / $12,000) plus the $100 per person, per night upcharge for guests 17–22. Never a composite or blended "nightly rate" such as $4,400. The one allowed computed total is the 8-bedroom rate plus $100 per guest above 16, with the math shown (e.g. "$4,500 plus $100 for each of the 4 guests above 16 = $4,900 for 20 guests").',
     '- Bedrooms: "6-or-8 bedroom" (or "6 or 8 bedrooms") — never "8-bedroom" alone in a FAQ answer, title, or description without the 6-bedroom option in the same field. 6-bedroom sleeps up to 16; full 8-bedroom estate up to 22 — never "22 guests in either configuration". 6-bedroom rate covers up to 16 guests with no more than 12 adults; 13 or more adults must book the full 8-bedroom estate.',
     '- Water: the Caribbean Sea — never the Atlantic. Punta Espada has 8 ocean holes (never 9).',
     '- Food: "at cost plus a 15% service charge, with no restaurant markup" — this exact phrase, in FAQ answers too.',
@@ -179,7 +179,15 @@ const ALLOWED = {
     3000, // 8BR low
     4500, // 8BR peak
   ]),
+  // 8-bedroom base + the $100/pp/night upcharge for guests 17–22, e.g. $4,500 + 4 × $100 = $4,900
+  // for 20 guests. A correctly computed total, not a blended rate. Only accepted when the
+  // surrounding text shows the guest-count / upcharge context (added 2026-12-01: the
+  // things-to-do refresh was flagged for $4,900, which two published posts already state).
+  upchargeTotals: new Set<number>(
+    [3000, 4500, CANONICAL_FACTS.rates.holiday.usdMax].flatMap((base) => [1, 2, 3, 4, 5, 6].map((k) => base + 100 * k)),
+  ),
 };
+const UPCHARGE_TOTAL_CTX = /\$100|above 16|over 16|more than 16|\b(?:1[7-9]|2[0-2])\s+guests|guests?\s+(?:1[7-9]|2[0-2])\b|8-bedroom|eight-bedroom|full estate/;
 
 /** One text surface each; array values (the FAQ) are checked item-by-item. */
 export type FactFieldInput = Record<string, string | string[] | null | undefined>;
@@ -311,6 +319,7 @@ function collectViolations(text: string, opts: { skipFieldLevel?: boolean; skipB
     const idx = m.index ?? 0;
     const ctx = t.slice(Math.max(0, idx - 60), idx + m[0].length + 60);
     if (COMPARISON_CTX.test(ctx)) continue; // competitor/market price, not a villa-rate claim
+    if (ALLOWED.upchargeTotals.has(n) && UPCHARGE_TOTAL_CTX.test(ctx)) continue; // 8BR base + $100/guest above 16
     violations.push(`claims nightly rate $${n.toLocaleString()} (canonical: $${CANONICAL_FACTS.rates.low.usd.toLocaleString()} low / $${CANONICAL_FACTS.rates.peak.usd.toLocaleString()} peak / $${CANONICAL_FACTS.rates.holiday.usd.toLocaleString()}–$${CANONICAL_FACTS.rates.holiday.usdMax.toLocaleString()} holiday)`);
   }
 
@@ -480,6 +489,13 @@ function collectViolations(text: string, opts: { skipFieldLevel?: boolean; skipB
   // Adult limit retired 2026-11-07 (was 11 adults / 12+ adults).
   if (/\b(?:11|eleven)\s+adults\b|\b(?:12|twelve)\s*(?:\+|or more)\s+adults\b|more than (?:11|eleven) adults/.test(t)) {
     violations.push('retired adult limit — canonical: 6-bedroom rate covers up to 16 guests with no more than 12 adults; 13 or more adults must book the full 8-bedroom estate.');
+  }
+  // Pet policy (owner 2026-12-01): no pets. A drafted "Dogs are welcome" came from a wrong canonical line.
+  for (const m of t.matchAll(/(?:dogs?|pets?)\s+(?:are\s+|is\s+)?(?:also\s+)?(?:welcome|allowed|permitted)|pet[\s-]friendly|or the dog\b|bring (?:the|your) dog/g)) {
+    const before = t.slice(Math.max(0, (m.index ?? 0) - 25), m.index ?? 0);
+    if (/\b(?:no|not|never|isn't|aren't)\b[^.]*$/.test(before)) continue; // "not pet-friendly", "no dogs ..."
+    violations.push(`pet claim "${m[0]}" — canonical: Villa Espada does not allow pets`);
+    break;
   }
   // Cap Cana size (owner 2026-11-11): ~30,000 acres. 6,200 appeared in 3 posts and is wrong.
   if (/\b6,?200[\s-]acres?\b/.test(t)) {

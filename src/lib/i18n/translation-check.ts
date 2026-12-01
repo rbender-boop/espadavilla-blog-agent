@@ -59,7 +59,9 @@ function to24(h: number, m: string | undefined, pm: boolean): string {
 
 /** "2pm" → "14:00", "1:50 p.m." → "13:50", "2–6 pm" → "14:00–18:00". */
 export function timesTo24h(text: string): string {
-  const range = new RegExp(`\\b(\\d{1,2})(?::(\\d{2}))?\\s*(?:-|\\u2013|\\u2014|\\/|to|and|or|until)\\s*(\\d{1,2})(?::(\\d{2}))?\\s*${AMPM}`, 'gi');
+  // Connectors include es/pt/fr/de forms so "de 4:00 a 6:00 p. m." and "la 1 o las 2 p. m."
+  // normalize like "4–6 pm" / "1 or 2 pm" (2026-12-01: these failed es translations as "numbers missing: 13/16").
+  const range = new RegExp(`\\b(\\d{1,2})(?::(\\d{2}))?\\s*(?:-|\\u2013|\\u2014|\\/|to|and|or|until|a|o|y|e|ou|et|à|bis|und|oder|hasta|até)\\s*(?:(?:las?|les|às|as)\\s+)?(\\d{1,2})(?::(\\d{2}))?\\s*${AMPM}`, 'gi');
   const single = new RegExp(`\\b(\\d{1,2})(?::(\\d{2}))?\\s*${AMPM}`, 'gi');
   return text
     .replace(range, (_s, h1, m1, h2, m2, ap) => {
@@ -144,7 +146,20 @@ export function checkTranslation(en: TranslationContent, tr: TranslationContent)
   const enNums = new Set(extractNumbers(normalizeForNumbers(enText, false)).filter((n) => Number(n) >= 13));
   const enAllowed = new Set(extractNumbers(normalizeForNumbers(enText, true)).filter((n) => Number(n) >= 13));
   const trNums = new Set(extractNumbers(normalizeForNumbers(trText, false)).filter((n) => Number(n) >= 13));
-  const missing = [...enNums].filter((n) => !trNums.has(n));
+  // Legitimate rewrites that change the digits (2026-12-01):
+  //   "above 16" / "over 16" / "more than 16"  → "a partir del 17", "ab 17", "à partir de 17"
+  //   "$21.1 billion"                          → "21.100 millones", "21 100 millions"
+  // Each English pair (a, b) means: a missing is excused when b is present, and b is allowed.
+  const equivalents: Array<[string, string]> = [];
+  for (const m of enText.matchAll(/\b(?:above|over|more than|beyond)\s+(\d{1,3})\b/gi)) {
+    equivalents.push([String(Number(m[1])), String(Number(m[1]) + 1)]);
+  }
+  for (const m of enText.matchAll(/(\d+(?:\.\d+)?)\s*billion\b/gi)) {
+    equivalents.push([String(Number(m[1])), String(Math.round(Number(m[1]) * 1000))]);
+  }
+  for (const [, b] of equivalents) enAllowed.add(b);
+  const excused = (n: string) => equivalents.some(([a, b]) => a === n && trNums.has(b));
+  const missing = [...enNums].filter((n) => !trNums.has(n) && !excused(n));
   const added = [...trNums].filter((n) => !enAllowed.has(n));
   if (missing.length) problems.push(`numbers missing: ${missing.slice(0, 10).join(', ')}`);
   if (added.length) problems.push(`numbers not in English: ${added.slice(0, 10).join(', ')}`);
