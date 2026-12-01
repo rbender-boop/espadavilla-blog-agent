@@ -111,7 +111,7 @@ const COVERAGE: PromptDef[] = [
   // Price and value
   { text: 'How much does it cost to rent a luxury villa in Cap Cana?',                       type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /rates
   { text: 'Is a private villa cheaper than a hotel in Cap Cana for a group?',                type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /compare/cap-cana-villa-vs-hotel
-  { text: 'What is included when you rent a fully staffed villa in Cap Cana?',               type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /blog/what-is-included-cap-cana-villa
+  { text: 'What is included when you rent a fully staffed villa in Cap Cana?',               type: 'dynamic', branded: false, cluster: 'villa_cost',         fit: 'should_win' }, // /faq (/blog/what-is-included-cap-cana-villa 308-redirects here)
   // "Punta Cana" wording — how most travelers search
   { text: 'Large villa in Punta Cana for 20 people with a private chef',                     type: 'dynamic', branded: false, cluster: 'punta_cana_groups',  fit: 'should_win' }, // /compare/cap-cana-8-bedroom
   { text: 'Best villa in Punta Cana for a golf group',                                       type: 'dynamic', branded: false, cluster: 'punta_cana_groups',  fit: 'should_win' }, // /occasions/golf-trips
