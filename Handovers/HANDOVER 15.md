@@ -69,3 +69,27 @@ Wait for Google to index (1-2 weeks), then re-run the probe:
 powershell -ExecutionPolicy Bypass -File "C:\Users\rbend\Desktop\Claude Projects\espadavilla-blog-agent\run-aeo-probe.ps1"
 Generator scripts used this session live only in the session VM (not saved); the pattern is: static post template copied
 from blog/sargassum-cap-cana.html; refreshes inserted before the page's CTA box / FAQ heading.
+
+## Addendum (22:40) — finishing items 1-4 Rob approved
+1. Related Stories block (4 cards + ItemList JSON-LD) added to all 8 new posts. Pushed espadavilla-com 791250b8.
+2. Visual check in Chrome (desktop): header, answer box, TOC, tables, Related Stories and footer render correctly on
+   6-bedroom-villa-cap-cana and cap-cana-villa-whats-included-staff-food-tipping. Mobile NOT verified (window resize did
+   not apply); same responsive template as existing posts, but wide tables have no overflow wrapper on post-template pages.
+3. Translations (es-419/fr/de/pt-BR) via the agent's own pipeline: the 8 static posts were inserted into blog_post_drafts
+   as status=published (ids: e4da95c0 safe, f21e3357 christmas, 7ae6166a thanksgiving, 8e6a0286 bachelorette, 626ae846 jet,
+   618d198d included, 4a785519 sanctuary, 83ed1009 6-bedroom), then `_tmp_static_translate.ts` (agent repo root) runs
+   translateOne x4 for each, then publishTranslationsForDraft (commits /es,/fr,/de,/pt pages + hreflang on the English page
+   via GitHub). Running detached on the laptop, ~2 min per translation (~65 min total); log: `_tmp_static_translate.log`.
+   At 22:40 the 4 translations of is-cap-cana-safe were approved.
+   NOTE: these 8 drafts now exist in the DB. The English pages are still the hand-built static files; nothing re-renders
+   published drafts, but if any future job does, the English page would switch to the agent template.
+4. "Further reading" links to the new posts added on 10 older posts (cap-cana-december, getting-to-cap-cana,
+   dominican-republic-travel-tips, private-chef-villa, cap-cana-with-kids, st-regis-cap-cana, golf-group-trip-dominican-
+   republic, cap-cana-birthday-villa-milestone-celebrations, cap-cana-weather-by-month, corporate-retreat-cap-cana).
+
+### Next session must
+- Check the log ends with DONE and 8 `P ... true es,fr,de,pt` lines; re-run `npx tsx _tmp_static_translate.ts` for any
+  T-ERR/P-ERR (it skips existing drafts; translateOne skips approved ones).
+- `git pull` in espadavilla-com (publish commits went straight to GitHub).
+- Spot-check one /es/blog/<slug> page and the English page's VE-HREFLANG block; IndexNow the 32 translated URLs.
+- Delete `_tmp_static_translate.ts`, `_tmp_static_drafts.json`, `_tmp_static_translate.log` from the agent repo root.
