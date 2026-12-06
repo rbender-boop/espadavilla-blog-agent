@@ -29,3 +29,20 @@ Follows HANDOVER 11.
   hurricane season, best golf months, Thanksgiving.
 - Blog DB shows last agent publish 2026-08-22 (20 published). Cause not checked.
 - Monthly AEO Review task: a full run is now 516 calls (~$16.50) instead of 288.
+
+## Addendum (same day, evening) — scan reviewed, fact-source check
+- Scan 20261205_222118 finished: 516 calls, 1 error, $16.52. Reviews in project docs
+  `claude/aeo-gap-layer-scan-2026-12-05.md`, `claude/aeo-scan-2026-12-05-original-48-and-answer-review.md`,
+  `claude/aeo-scan-2026-12-05-fact-source-check.md`.
+- Claude's branded answers repeat three stale facts (holiday $7,500–$8,500, $200 golf saving, "private transportation"
+  included). All live espadavilla.com / feeder pages it cited are already correct. The old figures exist in off-site
+  press releases (EIN luxury-value, PressRanger golf, PRWeb 09-02). Which source Claude read is not confirmed.
+- No page edited. IndexNow sent for 8 URLs (200).
+- Open: correction requests or a new release; new pages (holiday weeks, safety, Thanksgiving/spring break,
+  bachelorette) and refreshes (best-villas-cap-cana, Turks & Caicos / St. Barts compares, occasions/birthday).
+- Later: 4 topics queued in blog_topics (source `aeo-gap-2026-12-05`, priority 2–5): Is Cap Cana safe; Christmas and
+  New Year's week; Thanksgiving and spring break family weeks; bachelorette / girls' trip. Drafting cron is monthly
+  (1st, 14:00 UTC), one draft per run, so these arrive Jan–Apr unless drafted by hand.
+- Correction request drafts: `GOLFVILLA-WEBSITE\Press Releases\correction-requests-2026-12-05.md` (Rob to send).
+- Not started: refreshes of compare/best-villas-cap-cana, compare/cap-cana-vs-turks-caicos, compare/cap-cana-vs-st-barts,
+  occasions/birthday.
