@@ -217,9 +217,9 @@ const GAPS: PromptDef[] = [
 // reasoning; at 1024 they returned only a preamble ("I'll search for...") or empty text.
 type EngineCfg = { live: string; models: string; model: string | null; geo: boolean; maxTokens: number; retryMaxTokens?: number };
 const ENGINES: Record<string, EngineCfg> = {
-  chatgpt:    { live: '/v3/ai_optimization/chat_gpt/llm_responses/live',   models: '/v3/ai_optimization/chat_gpt/llm_responses/models',   model: 'gpt-5',               geo: true,  maxTokens: 1024 }, // 2026-10-25: gpt-4o retired by DataForSEO -> gpt-5 (MODEL BREAK vs Oct 11 scan)
+  chatgpt:    { live: '/v3/ai_optimization/chat_gpt/llm_responses/live',   models: '/v3/ai_optimization/chat_gpt/llm_responses/models',   model: 'gpt-6.2-sol',         geo: true,  maxTokens: 1024 }, // 2026-12-12: gpt-5 retired by DataForSEO -> gpt-6.2-sol, newest listed (MODEL BREAK vs Dec 5 scan). 2026-10-25: gpt-4o -> gpt-5
   claude:     { live: '/v3/ai_optimization/claude/llm_responses/live',     models: '/v3/ai_optimization/claude/llm_responses/models',     model: 'claude-sonnet-5-5',   geo: false, maxTokens: 4096 },
-  gemini:     { live: '/v3/ai_optimization/gemini/llm_responses/live',     models: '/v3/ai_optimization/gemini/llm_responses/models',     model: 'gemini-3.8-flash',    geo: false, maxTokens: 1024 },
+  gemini:     { live: '/v3/ai_optimization/gemini/llm_responses/live',     models: '/v3/ai_optimization/gemini/llm_responses/models',     model: 'gemini-4-hydrogen',   geo: false, maxTokens: 1024 }, // 2026-12-12: gemini-3.8-flash -> gemini-4-hydrogen, newest listed (MODEL BREAK vs Dec 5 scan)
   perplexity: { live: '/v3/ai_optimization/perplexity/llm_responses/live', models: '/v3/ai_optimization/perplexity/llm_responses/models', model: 'sonar-reasoning-pro', geo: true,  maxTokens: 1024, retryMaxTokens: 4096 }, // Sep scan had 19 empty answers; Oct had 0 — kept at 1024 for comparability, truncation retry covers it
 };
 
