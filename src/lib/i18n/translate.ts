@@ -5,7 +5,11 @@
  * Flow per (draft, lang):
  *   row → 'translating' → model call → checkTranslation()
  *     pass → 'approved'           (the translation publisher picks it up)
- *     fail → 'fact_check_failed'  (never published; shows in v_translation_status)
+ *     fail → first failure for this English version: back to 'stale' for ONE retry that is
+ *            told what the check found; second failure → 'fact_check_failed'
+ *            (never published; listed by the daily backlog alert and v_translations_not_published).
+ *            A row whose page is already live keeps its published content: the failed
+ *            attempt is stored in last_failed_attempt, so the live page stays listed.
  *     error→ 'failed'             (retried after 24h)
  * English edits flip translations to 'stale' (DB trigger), which re-queues them.
  */
@@ -83,12 +87,12 @@ function buildSystem(languageName: string): string {
   ].join('\n');
 }
 
-async function callModel(en: TranslationContent, languageName: string): Promise<TranslationContent> {
+async function callModel(en: TranslationContent, languageName: string, feedback?: string): Promise<TranslationContent> {
   const stream = getAnthropic().messages.stream({
     model: MODEL,
     max_tokens: 16000,
     system: buildSystem(languageName),
-    messages: [{ role: 'user', content: `Translate this post into ${languageName}:\n\n${JSON.stringify(en, null, 2)}` }],
+    messages: [{ role: 'user', content: `Translate this post into ${languageName}:\n\n${JSON.stringify(en, null, 2)}${feedback ? `\n\n${feedback}` : ''}` }],
     tools: [EMIT_TOOL] as unknown as Anthropic.Tool[],
     tool_choice: { type: 'auto' }, // claude-opus-5-5 rejects forced tool_choice
   });
@@ -107,6 +111,19 @@ async function callModel(en: TranslationContent, languageName: string): Promise<
     body_markdown: String(i.body_markdown ?? '').trim(),
     faq: Array.isArray(i.faq) ? i.faq.filter((f) => f?.q && f?.a).map((f) => ({ q: String(f.q), a: String(f.a) })) : [],
   };
+}
+
+/** One automatic retry per English version after a failed check (2026-12-14). */
+const MAX_CHECK_RETRIES = 1;
+
+type PrevRow = { status: string; source_hash: string | null; published_at: string | null; block_reason: string | null; attempts?: number | null };
+
+/** Told to the model on the retry, so it fixes what the check found instead of repeating it. */
+export function retryFeedback(blockReason: string): string {
+  return [
+    `A previous translation of this post failed these automatic checks: ${blockReason}`,
+    'Fix exactly those problems in this attempt. Every number of 13 or more in the translation must be a number that is in the English text, and every such English number must appear in the translation as digits. Do not turn a named day or phrase into a date or a figure the English does not have (keep "Christmas Eve" as the name of the day, not "24 December"). Keep clock times as times.',
+  ].join('\n');
 }
 
 const DRAFT_COLS = 'id, slug, status, h1, meta_title, meta_description, summary, body_markdown, edited_content, faq, updated_at';
@@ -132,21 +149,44 @@ export async function translateOne(draftId: string, lang: LangCode): Promise<Tra
     }
   }
 
+  // What is there now: a row with published_at has a live page that must survive a failed retry.
+  const { data: prev } = await supabase.from('blog_post_translations')
+    .select('*').eq('draft_id', draftId).eq('lang', lang).maybeSingle<PrevRow>();
+  const hasLivePage = Boolean(prev?.published_at);
+  const sameSource = prev?.source_hash === hash;
+  const priorAttempts = sameSource ? Number(prev?.attempts ?? 0) : 0;
+  const feedback = sameSource && priorAttempts > 0 && prev?.block_reason ? retryFeedback(prev.block_reason) : undefined;
+
   const { error: claimErr } = await supabase.from('blog_post_translations')
     .upsert({ ...base, status: 'translating', block_reason: null }, { onConflict: 'draft_id,lang' });
   if (claimErr) return { draft_id: draftId, lang, status: 'failed', note: `claim failed: ${claimErr.message}` };
 
   try {
-    const tr = await callModel(en, def.name);
+    const tr = await callModel(en, def.name, feedback);
     const verdict = checkTranslation(en, tr);
-    const status = verdict.ok ? 'approved' : 'fact_check_failed';
     const wordCount = tr.body_markdown.split(/\s+/).filter(Boolean).length;
-    await supabase.from('blog_post_translations').update({
-      ...tr, status, word_count: wordCount,
-      risk_score: verdict.ok ? 0 : 1,
-      block_reason: verdict.ok ? null : verdict.problems.join(' | ').slice(0, 1000),
-    }).eq('draft_id', draftId).eq('lang', lang);
-    return { draft_id: draftId, lang, status, note: verdict.ok ? undefined : verdict.problems.join(' | ') };
+    const where = (q: ReturnType<ReturnType<typeof supabase.from>['update']>) => q.eq('draft_id', draftId).eq('lang', lang);
+    if (verdict.ok) {
+      const ok = { ...tr, status: 'approved', word_count: wordCount, risk_score: 0, block_reason: null };
+      const { error: e1 } = await where(supabase.from('blog_post_translations').update({ ...ok, attempts: 0, last_failed_attempt: null }));
+      if (e1) await where(supabase.from('blog_post_translations').update(ok)); // migration 0010 not applied yet
+      return { draft_id: draftId, lang, status: 'approved' };
+    }
+    const reason = verdict.problems.join(' | ').slice(0, 1000);
+    // First failure for this English version: one more try, with the problems fed back.
+    const status = priorAttempts < MAX_CHECK_RETRIES ? 'stale' : 'fact_check_failed';
+    // A live page keeps its published content; a never-published row stores the attempt for review.
+    const content = hasLivePage ? {} : { ...tr, word_count: wordCount };
+    const { error: e2 } = await where(supabase.from('blog_post_translations').update({
+      ...content, status, risk_score: 1, block_reason: reason, attempts: priorAttempts + 1,
+      last_failed_attempt: { at: new Date().toISOString(), problems: verdict.problems, content: tr },
+    }));
+    if (e2) {
+      // Columns from migration 0010 missing: old behaviour, except a live page still keeps its content.
+      await where(supabase.from('blog_post_translations').update({ ...content, status: 'fact_check_failed', risk_score: 1, block_reason: reason }));
+      return { draft_id: draftId, lang, status: 'fact_check_failed', note: reason };
+    }
+    return { draft_id: draftId, lang, status: status === 'stale' ? 'retry_queued' : 'fact_check_failed', note: reason };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await supabase.from('blog_post_translations').update({ status: 'failed', block_reason: msg.slice(0, 1000) })

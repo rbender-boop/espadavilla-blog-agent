@@ -6,7 +6,7 @@
  *   tabs block after the breadcrumb, and a marked hreflang block in <head>.
  */
 import { SITE_ORIGIN } from '../links';
-import { gtmHead, gtmBodyNoscript, siteNav, mobileMenu, siteFooter } from '../publish/site-chrome';
+import { gtmHead, gtmBodyNoscript, siteNav, mobileMenu, siteFooter, cssHref, jsSrc } from '../publish/site-chrome';
 import { TRANSLATION_LANGUAGES, type LangCode } from './languages';
 import { UI } from './ui-strings';
 import { buildHreflangBlock, hreflangFor, langIndexUrl, type Alternate } from './hreflang';
@@ -78,7 +78,7 @@ ${buildHreflangBlock(indexAlternates(langs))}
   <meta property="og:url" content="${url}">
   <meta property="og:site_name" content="Villa Espada">
   <meta property="og:image" content="${SITE_ORIGIN}/images/hero-1.jpg">
-  <link rel="stylesheet" href="/css/main.css?v=20261031">
+  <link rel="stylesheet" href="${cssHref()}">
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head>
 <body>
@@ -100,7 +100,7 @@ ${list}
   </div>
 </section>
 ${siteFooter()}
-<script src="/js/main.js?v=20260915"></script>
+<script src="${jsSrc()}"></script>
 </body>
 </html>
 `;

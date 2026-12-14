@@ -22,7 +22,7 @@
 
 import { attributionHead } from './attribution-blocks';
 import { SITE_ORIGIN, postUrl } from '../links';
-import { gtmHead, gtmBodyNoscript, networkBar, siteNav, mobileMenu, siteFooter } from './site-chrome';
+import { gtmHead, gtmBodyNoscript, networkBar, siteNav, mobileMenu, siteFooter, cssHref, jsSrc } from './site-chrome';
 import type { LangCode } from '../i18n/languages';
 import { translatedPostUrl, buildHreflangBlock, type Alternate } from '../i18n/hreflang';
 import { UI, formatDate } from '../i18n/ui-strings';
@@ -170,7 +170,7 @@ ${heroImage.width > 0 ? `  <meta property="og:image:width" content="${heroImage.
 
 ${jsonLd}
 
-  <link rel="stylesheet" href="/css/main.css?v=20261031">
+  <link rel="stylesheet" href="${cssHref()}">
   <style>
     .post-wrap { max-width: 820px; margin: 0 auto; padding: 130px 6vw 80px; }
     .post-hero { width: 100%; height: auto; border-radius: 8px; margin: 0 0 36px; display: block; }
@@ -236,7 +236,7 @@ ${sources.length ? `\n  <section class="post-sources">\n    <h2>${escapeHtml(ui.
 
 ${siteFooter()}
 
-<script src="/js/main.js?v=20260915"></script>
+<script src="${jsSrc()}"></script>
 </body>
 </html>
 `;

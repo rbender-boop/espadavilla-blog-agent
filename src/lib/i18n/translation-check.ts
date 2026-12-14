@@ -6,6 +6,8 @@
  * and structure. Any failure → status 'fact_check_failed', never published.
  */
 
+import { checkPublicationGuards } from '../publication-guards';
+
 /** Proper nouns that must appear verbatim in the translation whenever the
  *  English source contains them. */
 export const PROTECTED_TERMS = [
@@ -158,6 +160,22 @@ export function checkTranslation(en: TranslationContent, tr: TranslationContent)
     equivalents.push([String(Number(m[1])), String(Math.round(Number(m[1]) * 1000))]);
   }
   for (const [, b] of equivalents) enAllowed.add(b);
+  // English phrases a translator may correctly write as a number (2026-12-14). These numbers
+  // are ALLOWED in the translation, never required. "Christmas Eve" -> "le 24 décembre" is the
+  // likely cause of the fr "numbers not in English: 24" failure on the Christmas post.
+  const PHRASE_NUMBERS: Array<[RegExp, string[]]> = [
+    [/\bchristmas eve\b|\bnochebuena\b/i, ['24']],
+    [/\bchristmas day\b/i, ['25']],
+    [/\bnew year['’]?s eve\b/i, ['31']],
+    [/\bhalf[\s-](?:an[\s-])?hour\b|\bhalf past\b/i, ['30']],
+    [/\bquarter[\s-](?:of[\s-]an[\s-])?hour\b|\bquarter (?:past|to)\b/i, ['15', '45']],
+    [/\bfortnight\b|\btwo weeks\b/i, ['14', '15']],
+    [/\b24\s*\/\s*7\b|\b24[\s-]hours?\b|\baround the clock\b/i, ['24']],
+    [/\bnoon\b|\bmidday\b|\bmidnight\b/i, ['24']],
+    [/\ba dozen\b|\bdozen\b/i, ['12']],
+    [/\bhundred\b/i, ['100']],
+  ];
+  for (const [re, nums] of PHRASE_NUMBERS) if (re.test(enText)) for (const n of nums) enAllowed.add(n);
   const excused = (n: string) => equivalents.some(([a, b]) => a === n && trNums.has(b));
   const missing = [...enNums].filter((n) => !trNums.has(n) && !excused(n));
   const added = [...trNums].filter((n) => !enAllowed.has(n));
@@ -170,6 +188,10 @@ export function checkTranslation(en: TranslationContent, tr: TranslationContent)
   for (const term of PROTECTED_TERMS) {
     if (enText.includes(term) && !trNames.includes(dehyphen(term))) problems.push(`name not kept verbatim: ${term}`);
   }
+
+  // Claims that are never published, in any language (booking exclusivity, member-guest dollar
+  // figures). Checked on the translation itself so a hand-edited English row cannot carry one through.
+  for (const p of checkPublicationGuards(trText)) problems.push(p);
 
   // Links
   const trUrls = new Set(urls(trText));

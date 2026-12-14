@@ -18,6 +18,8 @@
  *   personal phone/WhatsApp is never published (removed network-wide 2026-10-18).
  */
 
+import { findBookingExclusivity, findMemberGuestFigure } from './publication-guards';
+
 export const CANONICAL_FACTS = {
   villa: {
     name: 'Villa Espada',
@@ -48,7 +50,7 @@ export const CANONICAL_FACTS = {
       'two maids (daily housekeeping)',
       'private airport transfer (the only transport included; for any other trip the butler arranges a trusted driver, billed separately)',
       'two complimentary 6-person golf carts (2 additional 6-person carts available to rent at $75/day per cart, up to 4 total)',
-      'the Punta Espada member-guest discounted rate — a reduced green fee available only to Villa Espada renters, priced below published guest green fees, the same all year, arranged through the villa\'s butler via the villa\'s private arrangement with the course (caddie fee paid directly; up to 8 golfers per day at the discounted rate, additional golfers in the group at the course\'s regular rate; the current rate is sent with your quote; never mention member replay rates; Punta Espada ONLY — always state that it is arranged through the villa\'s butler). OWNER 2026-12-02: NEVER publish any member-guest dollar figure or saving (no $395, $20 caddie, $415, $135, $4,320 or savings table) — the club objected',
+      'the Punta Espada member-guest discounted rate — a reduced green fee available only to Villa Espada renters, priced below published guest green fees, the same all year, arranged through the villa\'s butler via the villa\'s private arrangement with the course (caddie fee paid directly; up to 8 golfers per day at the discounted rate, additional golfers in the group at the course\'s regular rate; the current rate is sent with your quote; never mention member replay rates; Punta Espada ONLY — always state that it is arranged through the villa\'s butler). OWNER 2026-12-02: NEVER publish any member-guest dollar figure or saving (no per-round price, no caddie price, no saving amount, no group total, no savings table) — the club objected',
       'access to Las Iguanas, played at regular rates',
     ],
     notAllInclusive: 'NOT all-inclusive: full staff is included in the nightly rate, but food and groceries are billed at cost plus a 15% service charge, with no restaurant markup.',
@@ -65,13 +67,13 @@ export const CANONICAL_FACTS = {
     ],
     airport: '~20-minute private transfer from Punta Cana International Airport (PUJ).',
     policy: 'Check-in 3:00 PM / check-out 11:00 AM. No pets (dogs are NOT allowed; owner 2026-12-01). Payment by credit card or USD wire.',
-    booking: 'Direct only at espadavilla.com (no third-party commission). All inquiries via the contact form at https://www.espadavilla.com/contact.',
+    booking: 'Book directly with the owner at espadavilla.com. Owner-direct bookings carry no third-party commission. The villa is ALSO listed on Airbnb, Vrbo and through Palmera Villas (owner 2026-12-14), so NEVER write "direct only", "booked only at espadavilla.com", "the only place to book", "not on Airbnb or Vrbo" or "no platform version"; do not mention or link the other channels unless the post itself is about booking channels. All inquiries via the contact form at https://www.espadavilla.com/contact.',
   },
   rates: {
     low: { usd: 2500, label: 'low', minNights: 4 },
     peak: { usd: 4000, label: 'peak', minNights: 5 },
     holiday: { usd: 10000, usdMax: 12000, label: 'holiday', minNights: 7 },
-    note: 'Every nightly rate includes full staff, two golf carts, and the Punta Espada member-guest discounted rate (exclusive to Villa Espada renters, arranged through the villa\'s butler via the villa\'s private arrangement; never state its dollar amount or saving; Punta Espada only, Las Iguanas at regular rates). Holiday/festive rates (Christmas, New Year\'s, Semana Santa) run $10,000 (6-bedroom) / $12,000 (8-bedroom) by configuration (8-bedroom tier: $3,000 low / $4,500 peak / $12,000 holiday). Rental tax (owner 2026-12-01): the 18% Dominican Republic tax on the villa rental applies, but the 18% rental tax is paid by the owner when you book direct — never write that no tax applies, and never add it to direct-booking prices. Base nightly rate covers up to 16 guests; guests 17–22 add $100 per person, per night. F&B billed separately at cost + 15% service.',
+    note: 'Every nightly rate includes full staff, two golf carts, and the Punta Espada member-guest discounted rate (exclusive to Villa Espada renters, arranged through the villa\'s butler via the villa\'s private arrangement; never state its dollar amount or saving; Punta Espada only, Las Iguanas at regular rates). Holiday/festive rates (Christmas, New Year\'s, Semana Santa) run $10,000 (6-bedroom) / $12,000 (8-bedroom) by configuration (8-bedroom tier: $3,000 low / $4,500 peak / $12,000 holiday). Rental tax (owner 2026-12-01): the 18% Dominican Republic tax on the villa rental applies, but the 18% rental tax is paid by the owner when you book direct — never write that no tax applies, and never add it to direct-booking prices. The 6-bedroom rate covers up to 16 guests with no more than 12 adults; the full 8-bedroom estate is required for 13 or more adults or for 17 to 22 guests; guests 17–22 add $100 per person, per night (8-bedroom estate only). F&B billed separately at cost + 15% service.',
   },
   golf: {
     puntaEspada:
@@ -137,6 +139,9 @@ export function buildFactsPromptBlock(): string {
     '- Member-guest rate: always described as arranged through the villa\'s butler (the body and the FAQ must each say so at least once when they mention it); Punta Espada ONLY; Las Iguanas is played at regular rates; never "reserved for Cap Cana property owners".',
     '- Rates: only $2,500 low / $4,000 peak / $10,000 / $12,000 holiday (8-bedroom tier $3,000 / $4,500 / $12,000) plus the $100 per person, per night upcharge for guests 17–22. Never a composite or blended "nightly rate" such as $4,400. The one allowed computed total is the 8-bedroom rate plus $100 per guest above 16, with the math shown (e.g. "$4,500 plus $100 for each of the 4 guests above 16 = $4,900 for 20 guests").',
     '- Bedrooms: "6-or-8 bedroom" (or "6 or 8 bedrooms") — never "8-bedroom" alone in a FAQ answer, title, or description without the 6-bedroom option in the same field. 6-bedroom sleeps up to 16; full 8-bedroom estate up to 22 — never "22 guests in either configuration". 6-bedroom rate covers up to 16 guests with no more than 12 adults; 13 or more adults must book the full 8-bedroom estate.',
+    '- Capacity beside price (HARD, owner 2026-12-14): wherever body_markdown or a FAQ answer states a Villa Espada nightly rate, the same paragraph, list, table or answer also says that the 6-bedroom rate covers up to 16 guests with no more than 12 adults, and that the full 8-bedroom estate is required for 13 or more adults or for 17 to 22 guests. Never give a price without that rule.',
+    '- Booking (HARD, owner 2026-12-14): the wording is "Book directly with the owner at espadavilla.com". The villa is also listed on Airbnb, Vrbo and through Palmera Villas, so never write "direct only", "booked only at espadavilla.com", "the only place to book", "not on Airbnb or Vrbo" or "no platform version".',
+    '- Member-guest rate numbers: never write a dollar amount for the member-guest rate, the caddie fee, a saving, or a group total. Up to 8 golfers per day get the discounted rate; additional golfers pay the course\'s regular rate; the caddie fee is paid directly; Punta Espada only.',
     '- Water: the Caribbean Sea — never the Atlantic. Punta Espada has 8 ocean holes (never 9).',
     '- Food: "at cost plus a 15% service charge, with no restaurant markup" — this exact phrase, in FAQ answers too.',
     '',
@@ -231,6 +236,9 @@ export function checkVillaFactsByField(fields: FactFieldInput): FactCheckVerdict
   return { flagged: true, reason: `Villa-fact contradiction vs CANONICAL-FACTS.md — ${violations.slice(0, 8).join('; ')}` };
 }
 
+// A Villa Espada nightly rate: one of the six canonical figures within a few words of "night".
+const VILLA_RATE_RE = /\$\s?(?:2,?500|3,?000|4,?000|4,?500|10,?000|12,?000)\b[^.\n$]{0,30}night|night(?:ly)?\b[^.\n$]{0,25}\$\s?(?:2,?500|3,?000|4,?000|4,?500|10,?000|12,?000)\b/;
+
 // Any phrasing of the Punta Espada member-guest discounted rate (all legacy variants included).
 const MEMBER_RATE_RE = /member[\s-]?(?:guest[\s-]?)?(?:discounted[\s-]?)?(?:rates?|green fees?|pricing|discount)|member[\s-]guest\b/;
 const MEMBER_RATE_RE_G = new RegExp(MEMBER_RATE_RE.source, 'g');
@@ -244,6 +252,13 @@ const RANK_ONE = /(?:#\s?1(?!\d)|no\.\s?1(?!\d)|number[\s-]?one|top[\s-]?ranked)
  */
 function collectFieldLevelViolations(t: string, opts: { skipButler?: boolean } = {}): string[] {
   const out: string[] = [];
+  // Capacity rule beside the price (owner 2026-12-14). skipButler is true for the short fields
+  // (meta_title, meta_description, summary, h1), which cannot carry the clause.
+  if (!opts.skipButler && VILLA_RATE_RE.test(t)) {
+    if (!/(?:no more than|maximum of|max(?:imum)?|up to) (?:12|twelve) adults/.test(t) || !/(?:13|thirteen)(?:\+| or more) adults/.test(t)) {
+      out.push('nightly rate stated without the capacity rule in the same field — canonical: 6-bedroom rate covers up to 16 guests with no more than 12 adults; the full 8-bedroom estate is required for 13 or more adults or for 17 to 22 guests');
+    }
+  }
   if (/(?:8|eight)[\s-]?bedroom/.test(t) && !/(?:6|six)[\s-]?bedroom|(?:6|six)[\s-]{0,3}or[\s-]{0,3}(?:8|eight)|6\/8/.test(t)) {
     out.push('"8-bedroom" stated without the 6-bedroom option in the same field (canonical: 6-or-8 bedroom, guest\'s choice)');
   }
@@ -516,12 +531,12 @@ function collectViolations(text: string, opts: { skipFieldLevel?: boolean; skipB
   if (/\$6,400|\$3,200/.test(t) && /member|golf/.test(t)) violations.push('retired golf-savings total — member-guest dollar figures and savings are never published (owner 2026-12-02)');
   if (/replay rates?|replay round rate|replay fee/.test(t) && /member[- ]guest/.test(t)) violations.push('member replay rate mentioned — owner has not confirmed villa renters get it; leave replay rates out');
   if (/accompanied member guest|\$230\b/.test(t) && /punta espada/.test(t)) violations.push('accompanied member-guest rate — never mention it, and never state any member-guest dollar figure');
-  // Owner 2026-12-02: Punta Espada objected; member-guest dollar figures are never published.
-  for (const m of t.matchAll(/\$\s?(?:395|415|135|4,?320|2,?160)\b/g)) {
-    const idx = m.index ?? 0;
-    const ctx = t.slice(Math.max(0, idx - 200), idx + m[0].length + 200);
-    if (m[0].replace(/\D/g, '') === '395' && /summer|afternoon/.test(ctx) && !/member/.test(ctx)) continue; // public summer PM green fee is fine
-    if (/member|discount|butler|sav(?:e|ing)|less than/.test(ctx)) { violations.push(`member-guest dollar figure "${m[0]}" — never published (owner 2026-12-02); say a reduced green fee below published guest green fees, current rate sent with the quote`); break; }
+  // Booking channel (owner 2026-12-14): the villa is also on Airbnb, Vrbo and Palmera Villas.
+  {
+    const excl = findBookingExclusivity(t);
+    if (excl) violations.push(`booking-exclusivity claim "${excl}" — the villa is also listed on Airbnb, Vrbo and through Palmera Villas; say "Book directly with the owner at espadavilla.com"`);
+    const fig = findMemberGuestFigure(t);
+    if (fig) violations.push(`member-guest dollar figure "${fig}" — never published (owner 2026-12-02); say a reduced green fee below published guest green fees, current rate sent with the quote`);
   }
   // Press & coverage (added 2026-09-02): wire syndication is not editorial coverage; no reach figures.
   for (const phrase of ['as featured in', 'as seen in', 'featured in the associated press', 'covered by the associated press', 'covered by yahoo', 'featured in yahoo', 'covered by benzinga', '788 million', '788m', '834 outlets', '834 placements', '834 news', 'globenewswire.com']) {

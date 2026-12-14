@@ -13,7 +13,7 @@
  */
 
 import { SITE_ORIGIN } from '../links';
-import { gtmHead, gtmBodyNoscript, siteNav, mobileMenu, siteFooter } from './site-chrome';
+import { gtmHead, gtmBodyNoscript, siteNav, mobileMenu, siteFooter, cssHref, jsSrc } from './site-chrome';
 
 export type IndexCard = {
   slug: string;
@@ -82,7 +82,7 @@ function freshIndexPage(card: IndexCard): string {
   <meta property="og:url" content="${url}">
   <meta property="og:site_name" content="Villa Espada">
   <meta property="og:image" content="${SITE_ORIGIN}/images/hero-1.jpg">
-  <link rel="stylesheet" href="/css/main.css?v=20260915">
+  <link rel="stylesheet" href="${cssHref()}">
 ${gtmHead()}
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
 </head>
@@ -103,7 +103,7 @@ ${renderListItem(card)}</ul>
   </div>
 </section>
 ${siteFooter()}
-<script src="/js/main.js?v=20260915"></script>
+<script src="${jsSrc()}"></script>
 </body>
 </html>
 `;

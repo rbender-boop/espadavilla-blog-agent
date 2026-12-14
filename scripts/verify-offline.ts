@@ -41,7 +41,7 @@ const SAMPLE = {
     'Cap Cana gives you two Jack Nicklaus Signature courses — [Punta Espada](/cap-cana-golf-villa) and Las Iguanas — without leaving the gates.',
     '',
     '- Punta Espada: ranked #1 in the Caribbean and Mexico by GolfWeek for eight consecutive years',
-    '- Las Iguanas: front nine open now (full 18 by end 2026)',
+    '- Las Iguanas: back nine open now; front nine expected around spring 2027',
     '',
     '## Where a group sleeps',
     'A private villa beats a block of hotel rooms for a group. Book direct at [Villa Espada](https://www.espadavilla.com).',
@@ -102,7 +102,7 @@ check('chrome: no .html hrefs emitted by templates', !/href="\/[a-z-]+\.html"/.t
 check('guard: clean body passes', !checkVillaFacts(SAMPLE.body_markdown).flagged);
 check('guard: wrong bedroom count flagged', checkVillaFacts('This 12-bedroom villa sleeps everyone.').flagged);
 check('guard: wrong nightly rate flagged', checkVillaFacts('Rates start at $999 per night.').flagged);
-check('guard: correct facts pass', !checkVillaFacts('The 6- or 8-bedroom villa sleeps up to 22 guests as the full estate, from $2,500 per night.').flagged);
+check('guard: correct facts pass', !checkVillaFacts('The 6- or 8-bedroom villa sleeps up to 22 guests as the full estate, from $2,500 per night. The 6-bedroom rate covers up to 16 guests with no more than 12 adults; 13 or more adults must book the full 8-bedroom estate.').flagged);
 
 // 4b. Field-aware guard (2026-09-03) — FAQ + meta scanned as their own fields, violations tagged by field.
 const GW_OK = 'Punta Espada is ranked #1 in the Caribbean and Mexico by GolfWeek for eight consecutive years.';

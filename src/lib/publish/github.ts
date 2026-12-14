@@ -8,6 +8,7 @@
  */
 
 import { Octokit } from '@octokit/rest';
+import { assertCommittable } from './commit-guard';
 
 const DEFAULT_BRANCH = 'main';
 
@@ -50,6 +51,7 @@ export async function getFile(path: string, branch = DEFAULT_BRANCH): Promise<{ 
  */
 export async function commitFiles(files: RepoFile[], message: string, branch = DEFAULT_BRANCH): Promise<{ commitSha: string; commitUrl: string }> {
   if (files.length === 0) throw new Error('commitFiles: no files to commit');
+  assertCommittable(files); // no merge-conflict markers, no unparseable JSON-LD (2026-12-14)
   const { owner, repo } = repoParts();
   const gh = getOctokit();
 

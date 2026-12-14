@@ -11,6 +11,22 @@
  * follows the GTM noscript directly.
  */
 
+/**
+ * Cache-busting versions for /css/main.css and /js/main.js. ONE place for every
+ * generated page. These are the fallback values; the publisher overwrites them
+ * with the numbers on the live homepage before it renders (asset-versions.ts),
+ * so a site-side bump needs no agent deploy.
+ */
+export const ASSET_VERSIONS: { css: string; js: string } = { css: '20261202', js: '20261120' };
+export function cssHref(): string { return `/css/main.css?v=${ASSET_VERSIONS.css}`; }
+export function jsSrc(): string { return `/js/main.js?v=${ASSET_VERSIONS.js}`; }
+/** Read the ?v= numbers out of a site page. Only plain version tokens are accepted. */
+export function parseAssetVersions(html: string): { css?: string; js?: string } {
+  const css = /\/css\/main\.css\?v=([0-9A-Za-z]{1,12})["']/.exec(html)?.[1];
+  const js = /\/js\/main\.js\?v=([0-9A-Za-z]{1,12})["']/.exec(html)?.[1];
+  return { ...(css ? { css } : {}), ...(js ? { js } : {}) };
+}
+
 export const GTM_ID = 'GTM-PMPSNQZT';
 export const AW_ID = 'AW-18275005017';
 

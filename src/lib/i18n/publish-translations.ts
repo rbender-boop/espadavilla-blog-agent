@@ -11,6 +11,14 @@
  * A post is published once all four languages are settled (approved, published
  * or blocked), or after 2h if one language is stuck, so a backfill doesn't push
  * four separate deploys per post.
+ *
+ * LIVE PAGES (2026-12-14): a translation whose page was published before stays
+ * live while its row is being re-translated ('stale', 'translating') or after a
+ * re-translation failed its check ('fact_check_failed', 'failed'). hreflang and
+ * the /<lang>/blog lists are therefore built from every row that HAS a live page
+ * (published_at set), not only from rows whose status is 'published'. Before
+ * this, a failed re-translation dropped the Spanish alternate from the other
+ * languages and removed the post from /es/blog while the page was still up.
  */
 import { supabase } from '../supabase';
 import { postRepoPath, postUrl } from '../links';
@@ -20,6 +28,7 @@ import { pickPostImage } from '../publish/blog-images';
 import { addUrlToSitemap } from '../publish/update-sitemap';
 import { pingIndexNow } from '../publish/indexnow';
 import { getFile, commitFiles, type RepoFile } from '../publish/github';
+import { syncAssetVersions } from '../publish/asset-versions';
 import { TRANSLATION_LANGUAGES, type LangCode } from './languages';
 import {
   buildAlternates, buildHreflangBlock, upsertHreflangBlock,
@@ -31,7 +40,7 @@ type TRow = {
   id: string; draft_id: string; lang: LangCode; locale: string; status: string;
   h1: string | null; meta_title: string | null; meta_description: string | null; summary: string | null;
   body_markdown: string | null; faq: Array<{ q: string; a: string }> | null; word_count: number | null;
-  published_at: string | null; updated_at: string;
+  published_at: string | null; updated_at: string; block_reason: string | null;
 };
 type DRow = {
   id: string; slug: string | null; status: string; topic_id: string | null; published_at: string | null;
@@ -42,7 +51,13 @@ export type TPublishResult = { draft_id: string; slug?: string; ok: boolean; pub
 
 const UNSETTLED = ['pending', 'translating', 'stale'];
 const FORCE_AFTER_MS = 2 * 3600 * 1000;
-const T_COLS = 'id, draft_id, lang, locale, status, h1, meta_title, meta_description, summary, body_markdown, faq, word_count, published_at, updated_at';
+const T_COLS = 'id, draft_id, lang, locale, status, h1, meta_title, meta_description, summary, body_markdown, faq, word_count, published_at, updated_at, block_reason';
+
+/** The page is in the site repo: it was published at least once and the English post was not
+ *  redirected or removed since. Status does not matter. */
+export function hasLivePage(r: { published_at: string | null; block_reason?: string | null }): boolean {
+  return Boolean(r.published_at) && !String(r.block_reason ?? '').startsWith('English ');
+}
 
 /** Drafts with approved translations that are ready to ship. */
 export async function findReadyDrafts(limit: number): Promise<string[]> {
@@ -86,10 +101,10 @@ async function block(ids: string[], reason: string): Promise<void> {
 /** Every live translation per language (for the /<lang>/blog pages). */
 async function loadIndexPosts(extra: TRow[], slug: string, englishPublishedAt: string): Promise<Map<LangCode, IndexPost[]>> {
   const { data } = await supabase.from('blog_post_translations')
-    .select('lang, meta_title, h1, draft_id, blog_post_drafts!inner(slug, status, published_at)')
-    .eq('status', 'published').eq('blog_post_drafts.status', 'published');
-  type Row = { lang: LangCode; meta_title: string | null; h1: string | null; blog_post_drafts: { slug: string | null; published_at: string | null } };
-  const rows = ((data ?? []) as unknown as Row[]).map((r) => ({
+    .select('lang, meta_title, h1, draft_id, published_at, block_reason, blog_post_drafts!inner(slug, status, published_at)')
+    .not('published_at', 'is', null).eq('blog_post_drafts.status', 'published');
+  type Row = { lang: LangCode; meta_title: string | null; h1: string | null; published_at: string | null; block_reason: string | null; blog_post_drafts: { slug: string | null; published_at: string | null } };
+  const rows = ((data ?? []) as unknown as Row[]).filter(hasLivePage).map((r) => ({
     lang: r.lang, title: r.h1 || r.meta_title || '', slug: r.blog_post_drafts.slug ?? '', at: r.blog_post_drafts.published_at ?? '',
   }));
   // extras first so a fresh title wins the de-dupe; same English date keeps the order stable
@@ -110,9 +125,14 @@ export async function publishTranslationsForDraft(draftId: string): Promise<TPub
   const { data: d } = await supabase.from('blog_post_drafts')
     .select('id, slug, status, topic_id, published_at, sources').eq('id', draftId).maybeSingle<DRow>();
   const { data: tRows } = await supabase.from('blog_post_translations')
-    .select(T_COLS).eq('draft_id', draftId).in('status', ['approved', 'published']);
-  const rows = ((tRows ?? []) as TRow[]).sort(
-    (a, b) => TRANSLATION_LANGUAGES.findIndex((l) => l.lang === a.lang) - TRANSLATION_LANGUAGES.findIndex((l) => l.lang === b.lang));
+    .select(T_COLS).eq('draft_id', draftId);
+  const byLangOrder = <T extends { lang: LangCode }>(a: T, b: T) =>
+    TRANSLATION_LANGUAGES.findIndex((l) => l.lang === a.lang) - TRANSLATION_LANGUAGES.findIndex((l) => l.lang === b.lang);
+  const allRows = ((tRows ?? []) as TRow[]).sort(byLangOrder);
+  // Re-rendered in this commit: approved (new) and published (current).
+  const rows = allRows.filter((r) => r.status === 'approved' || r.status === 'published');
+  // Not re-rendered, but the page from an earlier publish is still live: keep it in hreflang.
+  const liveOnly = allRows.filter((r) => !rows.includes(r) && hasLivePage(r));
   const approved = rows.filter((r) => r.status === 'approved');
   if (!approved.length) return { draft_id: draftId, ok: true, note: 'nothing approved' };
 
@@ -154,7 +174,9 @@ export async function publishTranslationsForDraft(draftId: string): Promise<TPub
     wordCount: row.word_count ?? undefined, articleSection: cluster ?? undefined, image: hero,
     i18n: { lang: row.lang, locale: row.locale }, alternates,
   });
-  const firstPass = buildAlternates(slug, rows.map((r) => ({ lang: r.lang, locale: r.locale })));
+  await syncAssetVersions(); // main.css / main.js ?v= numbers from the live site
+  const altRows = (set: TRow[]) => [...set, ...liveOnly].sort(byLangOrder).map((r) => ({ lang: r.lang, locale: r.locale }));
+  const firstPass = buildAlternates(slug, altRows(rows));
   const live: TRow[] = [];
   for (const row of rows) {
     const g = guardContactInfo(renderOne(row, firstPass));
@@ -164,7 +186,7 @@ export async function publishTranslationsForDraft(draftId: string): Promise<TPub
   await block(guarded, 'contact-info guard blocked the rendered page');
   if (!live.some((r) => r.status === 'approved')) return { draft_id: draftId, slug, ok: true, note: 'all approved translations blocked by guard' };
 
-  const alternates = buildAlternates(slug, live.map((r) => ({ lang: r.lang, locale: r.locale })));
+  const alternates = buildAlternates(slug, altRows(live));
   for (const row of live) {
     const g = guardContactInfo(renderOne(row, alternates));
     if (g.blocked) return { draft_id: draftId, slug, ok: false, note: `guard blocked ${row.lang} on second pass: ${g.reason}` };

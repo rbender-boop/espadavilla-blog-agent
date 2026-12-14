@@ -14,6 +14,7 @@ import { supabase } from '@/lib/supabase';
 import { isAuthorizedCron } from '@/lib/auth-utils';
 import { translatePending } from '@/lib/i18n/translate';
 import { publishReadyTranslations } from '@/lib/i18n/publish-translations';
+import { maybeRecordBacklog } from '@/lib/i18n/translation-backlog';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,9 @@ export async function GET(req: Request) {
   if (process.env.PUBLISH_TRANSLATIONS !== 'false') {
     try { published = await publishReadyTranslations(1); } catch (err) { errors.push(`publish: ${err instanceof Error ? err.message : String(err)}`); }
   }
+
+  // Once a day: record which translations are blocked or stuck (never fails the run).
+  try { await maybeRecordBacklog(); } catch (err) { console.warn('[translate-published] backlog record failed:', err instanceof Error ? err.message : String(err)); }
 
   // Only log runs that did something, so idle runs don't flood blog_agent_runs.
   if (translated.length || errors.length) {

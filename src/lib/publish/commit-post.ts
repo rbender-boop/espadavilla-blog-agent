@@ -22,6 +22,7 @@ import { upsertIndexCard } from './update-index';
 import { upsertLlmsEntry } from './update-llms';
 import { indexNowKey, indexNowKeyPath, pingIndexNow } from './indexnow';
 import { getFile, commitFiles, type RepoFile } from './github';
+import { syncAssetVersions } from './asset-versions';
 
 const SITEMAP_PATH = 'sitemap.xml';
 const INDEX_PATH = 'blog/index.html';
@@ -59,6 +60,7 @@ export async function publishApprovedDraft(draftId: string): Promise<PublishResu
     .single<DraftRow>();
 
   if (error || !draft) return { ok: false, draft_id: draftId, error: `draft not found: ${error?.message ?? 'no row'}` };
+  await syncAssetVersions(); // main.css / main.js ?v= numbers from the live site
 
   // Idempotency guard — never double-commit.
   if (draft.status === 'published') {
