@@ -12,6 +12,16 @@ export type Alternate = { hreflang: string; href: string };
 export const HREFLANG_START = '<!-- VE-HREFLANG START -->';
 export const HREFLANG_END = '<!-- VE-HREFLANG END -->';
 
+/**
+ * Value for <link rel="alternate" hreflang>. Google supports only ISO 639-1
+ * language codes with an optional ISO 3166-1 Alpha 2 region, so es-419 (a UN
+ * M.49 region) is not accepted: the Spanish edition is annotated as plain "es".
+ * html lang, og:locale and inLanguage keep the full locale.
+ */
+export function hreflangFor(locale: string): string {
+  return locale === 'es-419' ? 'es' : locale;
+}
+
 export function translatedPostUrl(lang: LangCode, slug: string): string {
   return `${SITE_ORIGIN}/${lang}/blog/${slug}`;
 }
@@ -30,7 +40,7 @@ export function buildAlternates(slug: string, langs: Array<{ lang: LangCode; loc
   const en = postUrl(slug);
   return [
     { hreflang: 'en', href: en },
-    ...langs.map((l) => ({ hreflang: l.locale, href: translatedPostUrl(l.lang, slug) })),
+    ...langs.map((l) => ({ hreflang: hreflangFor(l.locale), href: translatedPostUrl(l.lang, slug) })),
     { hreflang: 'x-default', href: en },
   ];
 }

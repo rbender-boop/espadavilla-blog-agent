@@ -9,7 +9,7 @@ import { SITE_ORIGIN } from '../links';
 import { gtmHead, gtmBodyNoscript, siteNav, mobileMenu, siteFooter } from '../publish/site-chrome';
 import { TRANSLATION_LANGUAGES, type LangCode } from './languages';
 import { UI } from './ui-strings';
-import { buildHreflangBlock, langIndexUrl, type Alternate } from './hreflang';
+import { buildHreflangBlock, hreflangFor, langIndexUrl, type Alternate } from './hreflang';
 
 export const TABS_START = '<!-- VE-LANG-TABS START -->';
 export const TABS_END = '<!-- VE-LANG-TABS END -->';
@@ -19,7 +19,7 @@ export type IndexPost = { slug: string; title: string };
 export function indexAlternates(langs: LangCode[]): Alternate[] {
   return [
     { hreflang: 'en', href: `${SITE_ORIGIN}/blog` },
-    ...TRANSLATION_LANGUAGES.filter((l) => langs.includes(l.lang)).map((l) => ({ hreflang: l.locale, href: langIndexUrl(l.lang) })),
+    ...TRANSLATION_LANGUAGES.filter((l) => langs.includes(l.lang)).map((l) => ({ hreflang: hreflangFor(l.locale), href: langIndexUrl(l.lang) })),
     { hreflang: 'x-default', href: `${SITE_ORIGIN}/blog` },
   ];
 }

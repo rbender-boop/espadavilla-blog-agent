@@ -19,7 +19,7 @@ const alts = buildAlternates('sargassum-cap-cana', [{ lang: 'es', locale: 'es-41
 const es = renderNew({ ...base, i18n: { lang: 'es', locale: 'es-419' }, alternates: alts });
 t('es: html lang', es.includes('<html lang="es-419">'));
 t('es: canonical /es/blog', es.includes('<link rel="canonical" href="https://www.espadavilla.com/es/blog/sargassum-cap-cana">'));
-t('es: hreflang es-419 + x-default', es.includes('hreflang="es-419"') && es.includes('hreflang="x-default" href="https://www.espadavilla.com/blog/sargassum-cap-cana"'));
+t('es: hreflang es (not es-419) + x-default', es.includes('<link rel="alternate" hreflang="es" ') && !es.includes('hreflang="es-419"') && es.includes('hreflang="x-default" href="https://www.espadavilla.com/blog/sargassum-cap-cana"'));
 t('es: inLanguage', es.includes('"inLanguage":"es-419"'));
 t('es: og:locale es_LA', es.includes('content="es_LA"'));
 t('es: breadcrumb to /es/blog', es.includes('<a href="/es/blog">Blog</a>') && es.includes('Inicio'));
