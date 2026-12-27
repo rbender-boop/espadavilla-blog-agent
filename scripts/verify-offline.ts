@@ -19,7 +19,7 @@ import { checkNegativeList } from '../src/lib/keywords';
 import { postUrl } from '../src/lib/links';
 import { scoreOverlap, type PublishedPost } from '../src/lib/drafting/overlap-score';
 import { selectOpportunities, clusterForQuery, isNegativeGeo, isOnTarget, isSoftAvoid, topicFingerprint, isRedundantIntent } from '../src/lib/gsc/topic-select';
-import { detectDecay, normUrl, type PublishedPostRef } from '../src/lib/gsc/decay-detector';
+import { buildMetricsMap, detectDecay, normUrl, type PublishedPostRef } from '../src/lib/gsc/decay-detector';
 import type { GscRow } from '../src/lib/gsc/client';
 
 let failures = 0;
@@ -244,6 +244,7 @@ const PRIOR_PAGE_ROWS: GscRow[] = [
 
 const decayed = detectDecay(CURRENT_PAGE_ROWS, PRIOR_PAGE_ROWS, DECAY_POSTS);
 check('decay: normUrl strips origin and trailing slash', normUrl('https://www.golfvilla.com/blog/slug/') === '/blog/slug');
+check('decay: #section rows never overwrite the page row', buildMetricsMap([{ query: 'https://www.espadavilla.com/blog/x', impressions: 1170, clicks: 12, ctr: 0.01, position: 7.4 }, { query: 'https://www.espadavilla.com/blog/x#part', impressions: 1, clicks: 0, ctr: 0, position: 2 }]).get('/blog/x')?.impressions === 1170);
 check('decay: too-new post skipped entirely', !decayed.some((c) => c.draftId === 'ddd'));
 check('decay: impressions collapse detected', decayed.some((c) => c.draftId === 'aaa' && c.signal === 'impressions_decay'), `got signals: ${decayed.map((c) => `${c.draftId}:${c.signal}`).join(', ')}`);
 check('decay: stable post not flagged', !decayed.some((c) => c.draftId === 'bbb'));

@@ -21,7 +21,7 @@
 
 import { supabase } from '../supabase';
 import { querySearchAnalytics } from './client';
-import { detectDecay, type DetectOpts, type DecayCandidate } from './decay-detector';
+import { buildMetricsMap, detectDecay, normUrl, type DetectOpts, type DecayCandidate } from './decay-detector';
 
 const REFRESH_SOURCE   = 'refresh-generator';
 const REFRESH_PRIORITY = 250; // behind strategy (110-210), ahead of GSC auto-gen (300+)
@@ -119,18 +119,11 @@ export async function generateRefreshTopics(opts: RefreshOpts = {}): Promise<Ref
 
   // 4. Snapshot GSC metrics on every published draft (even non-decaying ones).
   //    Build current metrics map: path → row.
-  const currMap = new Map<string, { impressions: number; clicks: number; position: number }>();
-  for (const r of currentRows) {
-    let path = r.query;
-    try { path = new URL(r.query).pathname.replace(/\/$/, ''); } catch { /* use as-is */ }
-    currMap.set(path, { impressions: r.impressions, clicks: r.clicks, position: r.position });
-  }
+  const currMap = buildMetricsMap(currentRows);
 
   if (!opts.dryRun) {
     for (const post of posts) {
-      let urlPath = post.liveUrl;
-      try { urlPath = new URL(post.liveUrl).pathname.replace(/\/$/, ''); } catch { /* use as-is */ }
-      const m = currMap.get(urlPath);
+      const m = currMap.get(normUrl(post.liveUrl));
       await supabase
         .from('blog_post_drafts')
         .update({

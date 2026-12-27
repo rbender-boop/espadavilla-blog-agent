@@ -72,10 +72,16 @@ export function normUrl(url: string): string {
 }
 
 /** Build a page → metrics map from page-dimension GSC rows (r.query = page URL). */
-function buildMetricsMap(rows: GscRow[]): Map<string, DecayMetrics> {
+export function buildMetricsMap(rows: GscRow[]): Map<string, DecayMetrics> {
   const map = new Map<string, DecayMetrics>();
   for (const r of rows) {
+    // GSC reports '#section' links as their own page rows. They are subsets of the real page's row,
+    // so skip them; otherwise they overwrite its metrics.
+    if (r.query.includes('#')) continue;
     const key = normUrl(r.query);
+    // Same path under two URL variants (host, trailing slash, query string): keep the bigger row.
+    const seen = map.get(key);
+    if (seen && seen.impressions >= r.impressions) continue;
     map.set(key, { impressions: r.impressions, clicks: r.clicks, position: r.position });
   }
   return map;
